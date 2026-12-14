@@ -5,6 +5,7 @@
   const resultCount = document.querySelector("#result-count");
   const noResults = document.querySelector("#no-results");
   const loadError = document.querySelector("#load-error");
+  const attachFilterButton = document.querySelector("#attach-filter");
   const searchInput = document.querySelector("#search");
   const sortControl = document.querySelector(".sort-segments");
   const shareButton = document.querySelector(".share-button");
@@ -12,12 +13,14 @@
   const renderBatchSize = 50;
   const searchDelay = 250;
   let items = [];
+  let itemVnums = new Set();
   let mobLocations = new Map();
   let filteredItems = [];
   let isDefaultResults = false;
   let hasSearch = false;
   let searchTimer;
   let activeRenderId = 0;
+  let attachFilter = "";
 
   const hasTakeSlot = (item, slot) => {
     const group = (item.group || "").split(/\s+/);
@@ -85,6 +88,29 @@
     held: "HELD",
     instrument: "INSTRUMENT"
   };
+  // Attach slots as the game names them => value used in the URL, label
+  const attachSlots = new Map([
+    ["rings", ["finger", "Finger"]],
+    ["necklaces, amulets, and gorgets", ["neck", "Neck"]],
+    ["body armor", ["body", "Body"]],
+    ["helmets, hats, and the like", ["head", "Head"]],
+    ["greaves and leggings", ["legs", "Legs"]],
+    ["shoes and boots", ["feet", "Feet"]],
+    ["gloves and gauntlets", ["hands", "Hands"]],
+    ["vambraces, brassards, and phylacteries", ["arms", "Arms"]],
+    ["shields", ["shield", "Shield"]],
+    ["cloaks and mantles", ["about", "About"]],
+    ["belts", ["waist", "Waist"]],
+    ["bracers, bracelets, and wrist-bands", ["wrist", "Wrist"]],
+    ["one-handed weapons", ["1-handed", "1-handed weapon"]],
+    ["two-handed weapons", ["2-handed", "2-handed weapon"]],
+    ["thrown weapons", ["thrown", "Thrown weapon"]],
+    ["torches and other held items", ["held", "Held"]],
+    ["instruments", ["instrument", "Instrument"]],
+    ["all movable items", ["any", "Any item"]],
+    ["unknown", ["unknown", "Unknown"]]
+  ]);
+  const attachLabels = new Map(attachSlots.values());
   const statAliases = {
     Spellbonus: ["Spellbonus"],
     Healbonus: ["Healbonus"],
@@ -226,6 +252,22 @@
     return wildcardExpression(query).test(searchableText(item));
   }
 
+  function isAttachable(item) {
+    return item.type === "CLASP" || item.type === "RUNE";
+  }
+
+  // Slot names a clasp or rune attaches to; empty when it attaches to specific items instead
+  function itemAttachSlots(item) {
+    const names = flatten(item.attach).trim() ? item.attach : ["unknown"];
+    return Array.isArray(names) ? names : [];
+  }
+
+  function matchesAttachSlot(item, slot) {
+    if (!isAttachable(item)) return false;
+    const slots = itemAttachSlots(item).map(name => attachSlots.get(name)?.[0]);
+    return slots.includes(slot) || (slot !== "unknown" && slots.includes("any"));
+  }
+
   function getCurrentFilters() {
     const levels = {};
     for (const input of document.querySelectorAll("[data-level]")) {
@@ -241,6 +283,7 @@
       stats: selectedValues("[data-stat]"),
       levels,
       triStates,
+      attach: attachFilter,
       query: searchInput.value.trim()
     };
   }
@@ -256,6 +299,7 @@
       const code = weaponSubtypeCodes.get(subtype);
       if (code) params.append("sub", code);
     }
+    if (filters.attach) params.set("attach", filters.attach);
     for (const stat of filters.stats) params.append("stat", stat);
     for (const [className, level] of Object.entries(filters.levels)) {
       if (level !== null) params.set(className, String(level));
@@ -287,6 +331,8 @@
     for (const input of document.querySelectorAll("[data-category]")) {
       input.checked = categories.has(input.dataset.category);
     }
+
+    attachFilter = attachLabels.has(params.get("attach")) ? params.get("attach") : "";
 
     const subtypes = params.has("sub")
       ? new Set(params.getAll("sub").map(code => weaponSubtypeNames.get(code)).filter(Boolean))
@@ -345,6 +391,10 @@
       ));
     }
 
+    if (filters.attach) {
+      visibleItems = visibleItems.filter(item => matchesAttachSlot(item, filters.attach));
+    }
+
     if (filters.stats.length) {
       visibleItems = visibleItems.filter(item => filters.stats.every(stat => hasStat(item, stat)));
     }
@@ -362,6 +412,7 @@
     const isDefault = !hasSearch
       && selectedCategories.length === 0
       && filters.weaponSubtypes.length === 0
+      && !filters.attach
       && filters.stats.length === 0
       && !hasClassLevels(filters.levels)
       && hiddenState === "no"
@@ -507,17 +558,23 @@
     }
   }
 
-  function appendCpForLinks(list, cpFor) {
-    if (!cpFor || typeof cpFor !== "object" || Array.isArray(cpFor)) return;
+  function appendItemLinks(list, label, linkedItems) {
+    if (!linkedItems || typeof linkedItems !== "object" || Array.isArray(linkedItems)) return;
     const row = document.createElement("div");
     const title = document.createElement("dt");
     const detail = document.createElement("dd");
-    title.textContent = "CP for:";
+    title.textContent = `${label}:`;
 
     let linkCount = 0;
-    Object.entries(cpFor).forEach(([vnum, name]) => {
+    Object.entries(linkedItems).forEach(([vnum, linkedItem]) => {
+      const name = linkedItem?.OBJECT_SHORT_DESCRIPTION ?? linkedItem;
       if (!/^\d+$/.test(vnum)) return;
       if (linkCount > 0) detail.append(document.createTextNode(", "));
+      linkCount += 1;
+      if (!itemVnums.has(vnum)) {
+        detail.append(document.createTextNode(`${flatten(name)} (#${vnum})`));
+        return;
+      }
       const target = new URL(location.href);
       target.search = "";
       target.searchParams.set("q", vnum);
@@ -527,13 +584,41 @@
       link.dataset.searchQuery = vnum;
       link.textContent = `${flatten(name)} (#${vnum})`;
       detail.append(link);
-      linkCount += 1;
     });
 
-    if (detail.childElementCount) {
+    if (linkCount) {
       row.append(title, detail);
       list.append(row);
     }
+  }
+
+  function appendAttachSlots(list, item) {
+    const slots = itemAttachSlots(item);
+    if (!slots.length) return;
+    const row = document.createElement("div");
+    const title = document.createElement("dt");
+    const detail = document.createElement("dd");
+    title.textContent = "Attaches to:";
+    slots.forEach((name, index) => {
+      if (index > 0) detail.append(document.createTextNode(", "));
+      const slot = attachSlots.get(name);
+      if (!slot) {
+        detail.append(document.createTextNode(flatten(name)));
+        return;
+      }
+      const target = new URL(location.href);
+      target.search = "";
+      target.searchParams.set("cat", item.type.toLocaleLowerCase());
+      target.searchParams.set("attach", slot[0]);
+      const link = document.createElement("a");
+      link.className = "item-search-link";
+      link.href = target.href;
+      link.title = name === "unknown" ? "attach slot not in the data" : name;
+      link.textContent = slot[1];
+      detail.append(link);
+    });
+    row.append(title, detail);
+    list.append(row);
   }
 
   function itemLayout(item) {
@@ -613,10 +698,11 @@
     }
     appendDetail(source, "Forge", item.forgeType ? `${item.forgeType}; cost ${item.forgeCost}; explosion ${item.forgeExplosion}` : "");
     appendMobSources(source, item);
-    appendCpForLinks(source, item.cpFor);
+    appendItemLinks(source, "CP for", item.cpFor);
     appendDetail(source, "Components", item.cps);
-    appendDetail(source, "Clasps", item.claspsForItem);
-    appendDetail(source, "Attachments", item.attach);
+    appendItemLinks(source, "Has clasps", item.claspsForItem);
+    appendItemLinks(source, isAttachable(item) ? "Attaches to" : "Item required", item.attach);
+    if (isAttachable(item)) appendAttachSlots(source, item);
     if (details.childElementCount) article.append(details);
     return article;
   }
@@ -652,6 +738,7 @@
     const groups = new Map();
     const groupName = item => {
       if (isDefault) return "Most Recently Discovered";
+      if (attachFilter) return `${item.type === "RUNE" ? "Runes" : "Clasps"} that attach to: ${attachLabels.get(attachFilter)}`;
       const matchingEquipmentCategories = Object.keys(equipmentGroupNames)
         .filter(category => categoryMatches[category](item));
       const equipmentCategory = selectedCategories.find(category => (
@@ -714,6 +801,8 @@
       : results;
     filteredItems = isDefault ? displayedResults : sortItems(displayedResults);
     resultCount.textContent = `${filteredItems.length.toLocaleString()} item${filteredItems.length === 1 ? "" : "s"} found`;
+    attachFilterButton.hidden = !attachFilter;
+    attachFilterButton.textContent = attachFilter ? `Attaches to: ${attachLabels.get(attachFilter)} ✕` : "";
     noResults.hidden = filteredItems.length !== 0;
     loadError.hidden = true;
     const shouldShowLoading = filteredItems.length > renderBatchSize;
@@ -754,6 +843,7 @@
         }
       }
       items = data.items;
+      itemVnums = new Set(items.map(item => String(item.vnum)));
       mobLocations = new Map(Object.entries(locations));
       render();
     } catch (error) {
@@ -785,7 +875,7 @@
     render();
   });
   resultsList.addEventListener("click", event => {
-    const link = event.target.closest("a[data-search-query]");
+    const link = event.target.closest("a.item-search-link");
     if (!link || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
     history.pushState(null, "", link.href);
@@ -793,6 +883,11 @@
     updateTypeControls();
     render();
     searchInput.focus();
+  });
+  attachFilterButton.addEventListener("click", () => {
+    attachFilter = "";
+    updateUrl();
+    render();
   });
   searchInput.addEventListener("input", () => {
     clearTimeout(searchTimer);
@@ -822,6 +917,7 @@
   });
   form.addEventListener("reset", () => {
     clearTimeout(searchTimer);
+    attachFilter = "";
     sortControl.querySelector('input[value="ac"]').checked = true;
     requestAnimationFrame(() => {
       for (const filter of triStateFilters) {
