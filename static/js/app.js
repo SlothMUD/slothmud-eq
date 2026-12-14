@@ -9,6 +9,8 @@
   const searchInput = document.querySelector("#search");
   const sortControl = document.querySelector(".sort-segments");
   const shareButton = document.querySelector(".share-button");
+  const toggleFiltersButton = document.querySelector(".toggle-filters");
+  const filterGroups = [...document.querySelectorAll(".filter-group")];
   const shareStatus = document.querySelector(".share-status");
   const renderBatchSize = 50;
   const searchDelay = 250;
@@ -903,6 +905,16 @@
     updateUrl();
     render();
   });
+  const anyFilterOpen = () => filterGroups.some(group => group.open);
+  toggleFiltersButton.addEventListener("click", () => {
+    const open = !anyFilterOpen();
+    for (const group of filterGroups) group.open = open;
+  });
+  for (const group of filterGroups) {
+    group.addEventListener("toggle", () => {
+      toggleFiltersButton.textContent = anyFilterOpen() ? "Collapse all" : "Expand all";
+    });
+  }
   shareButton.addEventListener("click", async () => {
     updateUrl();
     try {
