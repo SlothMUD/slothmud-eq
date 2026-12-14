@@ -845,7 +845,10 @@
       items = data.items;
       itemVnums = new Set(items.map(item => String(item.vnum)));
       mobLocations = new Map(Object.entries(locations));
-      render();
+      await render();
+      if (startAtResults && window.scrollY === 0) {
+        app.querySelector(".results").scrollIntoView({ behavior: "instant", block: "start" });
+      }
     } catch (error) {
       resultCount.textContent = "Could not load item data.";
       loadError.textContent = error instanceof Error ? error.message : "An unexpected error occurred while loading item data.";
@@ -932,5 +935,10 @@
   applyUrlState();
   updateTypeControls();
   updateUrl();
+  // A link with a search or filter opens at the results. Reload and back keep the browser's scroll position.
+  const startParams = new URLSearchParams(location.search);
+  startParams.delete("sort");
+  const startAtResults = startParams.size > 0 && !location.hash
+    && performance.getEntriesByType("navigation")[0]?.type === "navigate";
   loadData();
 })();
