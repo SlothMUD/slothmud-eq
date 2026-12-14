@@ -1,6 +1,6 @@
 # SlothMUD EQ Search
 
-A Hugo-powered static EQ search site. The initial data snapshot is in `static/data/items.json`; it contains 6,134 items from the live alpha EQ export, including the four currently hidden items. Hidden items are excluded by default and can be filtered with the **Hidden** Any/Yes/No control. Mob and area names were resolved from the existing importer snapshots where a matching mob record was available.
+A Hugo-powered static EQ search site. The data is in `static/data/` and is updated daily from [eq.slothmud.org](https://eq.slothmud.org). Hidden items are excluded by default and can be filtered with the **Hidden** Any/Yes/No control.
 
 ## Run locally
 
@@ -16,11 +16,19 @@ Open the local URL printed by Hugo. For a production build, run `hugo --minify`;
 
 The site uses the SlothMUD and Blowfish themes declared in `.gitmodules`, with site menus and layout settings in `config/_default/`. The workflow in `.github/workflows/deploy.yml` builds the site and deploys it to GitHub Pages on pushes to `main`. It publishes the `eq.slothmud.net` custom domain; set the repository's Pages build and deployment source to **GitHub Actions** and configure that domain's DNS for GitHub Pages.
 
-This is a one-off data snapshot. The existing PHP/MySQL importer and export workflow are not connected to this site.
+## Data updates
+
+`.github/workflows/update-data.yml` runs daily, a few hours after the PHP site's midnight import. It runs `tools/update_data.py`, which downloads the PHP site's JSON export and updates `items.json` and `mob-locations.json`. If anything changed, it commits the new data and deploys the site.
+
+The script stops without changing anything if the download fails or has far fewer items or mobs than the site already has. To run it by hand:
+
+```
+python3 tools/update_data.py
+```
 
 ## Search coverage
 
-The client uses the item fields available in the JSON export. Text/VNUM search, type, class-level, stat, and flag filters combine; selecting multiple types matches any selected type, while other active filters further narrow those results. `%` and `_` act as SQL-style wildcards. All matching items are shown. With no search or filters, the 100 most recently discovered items are shown. Result groups are collapsible. Type groups, class levels, 40x requirements, exported stats, and item flags are filtered in the browser. Linked mob/area names are included where the local importer snapshot has a corresponding mob record; some links remain searchable by VNUM only.
+The client uses the item fields available in the JSON export. Text/VNUM search, type, class-level, stat, and flag filters combine; selecting multiple types matches any selected type, while other active filters further narrow those results. `%` and `_` act as SQL-style wildcards. All matching items are shown. With no search or filters, the 100 most recently discovered items are shown. Result groups are collapsible. Type groups, class levels, 40x requirements, exported stats, and item flags are filtered in the browser.
 
 ## Shareable searches
 
