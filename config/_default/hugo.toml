@@ -1,3 +1,6 @@
+# Menus, params, markup and language settings come from slothmud-theme
+_merge = "deep"
+
 baseURL = "https://eq.slothmud.net/"
 title = "SlothMUD"
 locale = "en-US"

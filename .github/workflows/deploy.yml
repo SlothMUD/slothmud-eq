@@ -23,6 +23,9 @@ jobs:
         with:
           submodules: recursive # Pulls slothmud-theme and nested blowfish submodules
 
+      - name: Use latest shared theme
+        run: git submodule update --remote themes/slothmud-theme
+
       - name: Setup Hugo
         uses: peaceiris/actions-hugo@v3
         with:
