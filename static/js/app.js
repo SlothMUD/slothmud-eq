@@ -465,10 +465,11 @@
     const title = document.createElement("dt");
     const detail = document.createElement("dd");
     title.textContent = `${label}:`;
+    if (!label) title.hidden = true;
     if (label === "AC" || label === "HitDice" || label === "Weapon dice") {
       detail.classList.add("item-monospace-value");
     }
-    if (label === "AC") {
+    if (label === "AC" || label === "") {
       detail.classList.add("item-ac-value");
       const armorClass = Number(value);
       if (Number.isFinite(armorClass)) {
@@ -560,7 +561,7 @@
     }
   }
 
-  function appendItemLinks(list, label, linkedItems) {
+  function appendItemLinks(list, label, linkedItems, oneLineEach = false) {
     if (!linkedItems || typeof linkedItems !== "object" || Array.isArray(linkedItems)) return;
     const row = document.createElement("div");
     const title = document.createElement("dt");
@@ -569,12 +570,14 @@
 
     let linkCount = 0;
     Object.entries(linkedItems).forEach(([vnum, linkedItem]) => {
-      const name = linkedItem?.OBJECT_SHORT_DESCRIPTION ?? linkedItem;
+      let name = linkedItem?.OBJECT_SHORT_DESCRIPTION ?? linkedItem?.name ?? linkedItem;
+      const quantity = Number(linkedItem?.quanity ?? linkedItem?.quantity);
+      if (quantity > 1) name = `${flatten(name)} ×${quantity}`;
       if (!/^\d+$/.test(vnum)) return;
-      if (linkCount > 0) detail.append(document.createTextNode(", "));
+      if (linkCount > 0) detail.append(oneLineEach ? document.createElement("br") : document.createTextNode(", "));
       linkCount += 1;
       if (!itemVnums.has(vnum)) {
-        detail.append(document.createTextNode(`${flatten(name)} (#${vnum})`));
+        detail.append(document.createTextNode(flatten(name)));
         return;
       }
       const target = new URL(location.href);
@@ -584,7 +587,7 @@
       link.className = "item-search-link";
       link.href = target.href;
       link.dataset.searchQuery = vnum;
-      link.textContent = `${flatten(name)} (#${vnum})`;
+      link.textContent = flatten(name);
       detail.append(link);
     });
 
@@ -646,44 +649,44 @@
     const layout = isDefault ? "other" : itemLayout(item);
     article.className = `item-card item-card-${layout}`;
 
+    // Columns as on the PHP site: name and details, AC, stats, where it comes from
+    const titleCell = document.createElement("div");
+    titleCell.className = "item-cell item-title-cell";
     const titleRow = document.createElement("div");
     titleRow.className = "item-title";
     const title = document.createElement("h4");
     title.textContent = item.name || "(unnamed item)";
-    const vnum = document.createElement("span");
-    vnum.className = "vnum";
-    vnum.textContent = `#${item.vnum}`;
-    titleRow.append(title, vnum);
-    article.append(titleRow);
-
-    const badges = document.createElement("div");
+    const badges = document.createElement("span");
     badges.className = "item-badges";
-    for (const value of [item.type, item.group, item.hidden ? "Hidden" : ""]) {
+    for (const value of [item.type, item.hidden ? "Hidden" : ""]) {
       if (!value) continue;
       const badge = document.createElement("span");
       badge.className = value === "Hidden" ? "badge hidden-badge" : "badge";
       badge.textContent = value;
       badges.append(badge);
     }
-    article.append(badges);
+    titleRow.append(title, badges);
+    titleCell.append(titleRow);
+    const meta = document.createElement("div");
+    meta.className = "item-meta";
+    appendTextLine(meta, item.keywords, "item-keyword-primary");
+    appendTextLine(meta, item.restricts, "item-restricts");
+    appendTextLine(meta, [item.extra1, item.extra2].filter(Boolean).join(" "));
+    appendTextLine(meta, item.dateadded ? `Added ${flatten(item.dateadded)}` : "");
+    titleCell.append(meta);
 
-    const details = document.createElement("div");
-    details.className = "item-details";
-    const keywords = document.createElement("div");
-    keywords.className = "item-keywords";
-    appendTextLine(keywords, item.keywords, "item-keyword-primary");
-    appendTextLine(keywords, item.dateadded ? `Date added: ${flatten(item.dateadded)}` : "");
-    appendTextLine(keywords, item.restricts);
-    appendTextLine(keywords, [item.extra1, item.extra2].filter(Boolean).join(" "));
     const primary = document.createElement("dl");
-    primary.className = "item-detail-column";
+    primary.className = "item-cell item-detail-column item-ac";
     const attributes = document.createElement("dl");
-    attributes.className = "item-detail-column";
+    attributes.className = "item-cell item-detail-column item-stats";
     const source = document.createElement("dl");
-    source.className = "item-detail-column";
-    details.append(keywords, primary, attributes, source);
+    source.className = "item-cell item-detail-column item-source";
+    // Forger, cost and components grouped in a box, as on the PHP site
+    const forge = document.createElement("dl");
+    forge.className = "item-detail-column item-forge";
+    article.append(titleCell, primary, attributes, source);
 
-    if (layout === "worn") appendDetail(primary, "AC", item.ac);
+    if (layout === "worn") appendDetail(primary, "", item.ac);
     if (layout === "weapon") {
       appendMarker(primary, weaponHitDice(item.weaponDice), "item-monospace-value");
       if (item.weaponThrow) appendMarker(primary, "Throw");
@@ -694,18 +697,18 @@
     if (layout !== "worn" && Number(item.ac) !== 0) appendDetail(attributes, "AC", item.ac);
     if (layout !== "weapon") appendDetail(attributes, "Weapon dice", item.weaponDice);
     appendUnlabeledDetail(attributes, item.stats);
+    appendMobSources(source, item);
     const forgerVnum = Number(item.forger);
     if (item.forger && Number.isFinite(forgerVnum) && forgerVnum !== 0) {
-      appendDetail(source, "Forger", item.forgerName);
+      appendDetail(forge, "Forger", item.forgerName);
     }
-    appendDetail(source, "Forge", item.forgeType ? `${item.forgeType}; cost ${item.forgeCost}; explosion ${item.forgeExplosion}` : "");
-    appendMobSources(source, item);
+    appendDetail(forge, "Forge", item.forgeType ? `${item.forgeType}; cost ${Number(item.forgeCost).toLocaleString()}; explosion ${item.forgeExplosion}` : "");
+    appendItemLinks(forge, "Components", item.cps, true);
+    if (forge.childElementCount) source.append(forge);
     appendItemLinks(source, "CP for", item.cpFor);
-    appendDetail(source, "Components", item.cps);
     appendItemLinks(source, "Has clasps", item.claspsForItem);
     appendItemLinks(source, isAttachable(item) ? "Attaches to" : "Item required", item.attach);
     if (isAttachable(item)) appendAttachSlots(source, item);
-    if (details.childElementCount) article.append(details);
     return article;
   }
 
