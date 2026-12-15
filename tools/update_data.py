@@ -3,7 +3,9 @@
 
 Usage: tools/update_data.py [url or file]
 """
+import html
 import json
+import re
 import sys
 import urllib.request
 from pathlib import Path
@@ -24,8 +26,19 @@ def unique(values):
     return list(dict.fromkeys(value for value in values if value))
 
 
+def plain(value):
+    """Remove the PHP site's display markup, like <span class="red bold">, from text."""
+    if isinstance(value, str):
+        return html.unescape(re.sub(r"<[^>]*>", "", value))
+    if isinstance(value, dict):
+        return {key: plain(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [plain(item) for item in value]
+    return value
+
+
 def convert_item(item, mobs):
-    item = dict(item)
+    item = plain(item)
     item.pop("forgeRecipes", None)  # not used by the site
     if item.get("claspsForItem"):
         item["claspsForItem"] = {

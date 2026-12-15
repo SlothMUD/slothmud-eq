@@ -209,8 +209,12 @@
 
   function meetsClassLevels(item, levels) {
     const required = restrictionLevels(item);
+    // "LOWER THEN Ma20 ..." items are only for players below those levels
+    const upperLimits = /^LOWER THEN\b/i.test(item.restricts || "");
     for (const [className, level] of Object.entries(levels)) {
-      if (level !== null && required[className.toLocaleLowerCase()] > level) return false;
+      const limit = required[className.toLocaleLowerCase()];
+      if (level === null || limit === undefined) continue;
+      if (upperLimits ? level >= limit : limit > level) return false;
     }
 
     const hasLevels = hasClassLevels(levels);
@@ -424,7 +428,7 @@
   }
 
   function statValue(item, stat) {
-    const match = (item.stats || "").match(new RegExp(`(?:^|,\\s*)${stat}\\s+(-?\\d+(?:\\.\\d+)?)`, "i"));
+    const match = (item.stats || "").match(new RegExp(`(?:^|,\\s*)${stat}\\s+([+-]?\\d+(?:\\.\\d+)?)`, "i"));
     return match ? Number(match[1]) : 0;
   }
 
@@ -474,7 +478,9 @@
       const armorClass = Number(value);
       if (Number.isFinite(armorClass)) {
         const [integer, decimal] = armorClass.toFixed(1).split(".");
-        detail.textContent = `${integer.padStart(3, " ")}.${decimal}`;
+        // Keep the + the game shows on positive AC
+        const sign = armorClass > 0 ? "+" : "";
+        detail.textContent = `${(sign + integer).padStart(3, " ")}.${decimal}`;
       } else {
         detail.textContent = flatten(value);
       }
@@ -670,7 +676,7 @@
     const meta = document.createElement("div");
     meta.className = "item-meta";
     appendTextLine(meta, item.keywords, "item-keyword-primary");
-    appendTextLine(meta, item.restricts, "item-restricts");
+    appendRestricts(meta, item.restricts);
     appendTextLine(meta, [item.extra1, item.extra2].filter(Boolean).join(" "));
     appendTextLine(meta, item.dateadded ? `Added ${flatten(item.dateadded)}` : "");
     titleCell.append(meta);
@@ -710,6 +716,22 @@
     appendItemLinks(source, isAttachable(item) ? "Attaches to" : "Item required", item.attach);
     if (isAttachable(item)) appendAttachSlots(source, item);
     return article;
+  }
+
+  function appendRestricts(container, value) {
+    if (!value) return;
+    const line = document.createElement("div");
+    line.className = "item-restricts";
+    const match = value.match(/^(LOWER THEN)\s*(.*)$/i);
+    if (match) {
+      const warning = document.createElement("strong");
+      warning.className = "item-restricts-warning";
+      warning.textContent = match[1];
+      line.append(warning, " ", match[2]);
+    } else {
+      line.textContent = value;
+    }
+    container.append(line);
   }
 
   function appendTextLine(container, value, className = "") {

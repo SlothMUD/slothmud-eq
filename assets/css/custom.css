@@ -371,6 +371,8 @@ code { padding: 1px 4px; border-radius: 3px; background: #edf0f2; }
 .badge.hidden-badge { color: var(--accent-dark); }
 .item-meta { display: flex; flex-direction: column; gap: 1px; color: var(--muted); font-size: 12px; }
 .item-restricts { margin-top: 6px; color: var(--ink); }
+.item-restricts-warning { color: #c62828; }
+html.dark .item-restricts-warning { color: #ff6b6b; }
 .item-ac { white-space: nowrap; }
 .item-ac, .item-stats { font-family: ui-monospace, Consolas, monospace; font-variant-numeric: tabular-nums; }
 .item-detail-column { overflow-wrap: anywhere; }
