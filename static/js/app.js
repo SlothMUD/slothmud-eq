@@ -703,6 +703,7 @@
     if (layout !== "worn" && Number(item.ac) !== 0) appendDetail(attributes, "AC", item.ac);
     if (layout !== "weapon") appendDetail(attributes, "Weapon dice", item.weaponDice);
     appendUnlabeledDetail(attributes, item.stats);
+    appendRawValues(attributes, item.raw);
     appendMobSources(source, item);
     const forgerVnum = Number(item.forger);
     if (item.forger && Number.isFinite(forgerVnum) && forgerVnum !== 0) {
@@ -749,6 +750,21 @@
     detail.textContent = flatten(value);
     row.append(detail);
     list.append(row);
+  }
+
+  // Values the stats line does not cover, as "KEY = value" lines like the PHP site (empty and 0 left out)
+  function appendRawValues(list, raw) {
+    if (!raw || typeof raw !== "object") return;
+    for (const [key, value] of Object.entries(raw)) {
+      const text = flatten(value).trim();
+      if (text === "" || text === "0") continue;
+      const row = document.createElement("div");
+      const detail = document.createElement("dd");
+      detail.className = "item-raw-value";
+      detail.textContent = `${key} = ${text}`;
+      row.append(detail);
+      list.append(row);
+    }
   }
 
   function updateTypeControls() {
